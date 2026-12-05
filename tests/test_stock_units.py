@@ -164,6 +164,41 @@ class StockUnitsTest(unittest.TestCase):
         args = outgoing.call_args.args
         self.assertAlmostEqual(args[3] if hasattr(dca, "send_asset") else args[2], 0.1)
 
+    def test_soxl_buy_caps_high_grid_price_at_live_ask(self):
+        grid, _ = self.strategies()
+        offered_sol = 0.287389727
+        sol_price = 57.20
+        share_price = 36.56925540432346
+        for ratio in (0.5, 1, 2):
+            with self.subTest(ratio=ratio):
+                stock.cache.clear()
+                _, ask = self.quote(dict(buy_price=share_price, sell_price=share_price,
+                                        token_per_share=ratio))
+                stock.STOCKS["SOXL"] = dict(stock.STOCKS["TQQQ"])
+                trader = self.trader(grid.GridStockTrader)
+                trader.ticker = "SOXL"
+                trader.stock = "SOXL-Grid21"
+                trader.index = 21
+                # Reproduce the submitted order's implied grid price.
+                trader.max_price = (1.826666661073333 + 22 * trader.grid_width) * CONFIG["CRYPTO_MIN"]
+                grid.trade.reset_mock()
+                trader.buy_stock(offered_sol, sol_price, ask)
+                args = grid.trade.call_args.args
+                self.assertEqual(args[:2], ("SOXL", "BUY"))
+                self.assertAlmostEqual(args[2], offered_sol * sol_price / ask)
+                self.assertEqual(args[3], offered_sol)
+                self.assertAlmostEqual(trader.volume * ask, offered_sol * sol_price)
+                self.assertAlmostEqual(trader.last_buy_price, ask / sol_price)
+                self.assertAlmostEqual(trader.avg_price, ask / sol_price)
+
+    def test_grid_buy_preserves_limit_below_live_ask(self):
+        grid, _ = self.strategies()
+        _, ask = self.quote(dict(buy_price=100, sell_price=100, token_per_share=1))
+        trader = self.trader(grid.GridStockTrader)
+        trader.buy_stock(0.18, 100, ask)
+        self.assertAlmostEqual(grid.trade.call_args.args[2], 0.2)
+        self.assertAlmostEqual(trader.last_buy_price, 0.9)
+
     def test_reported_tqqq_order_with_half_ratio(self):
         grid, _ = self.strategies()
         self.quote(dict(buy_price="54.75002310469208415566065742",

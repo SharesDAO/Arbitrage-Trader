@@ -46,9 +46,9 @@ class GridStockTrader(StockTrader):
         return self.grid_width / get_token_per_share(self.ticker)
 
     def buy_stock(self, crypto_volume, crypto_price, stock_price):
-        buy_price = self.grid_price(self.index + 1)
-        #while buy_price - self.grid_step() > stock_price / crypto_price:
-        #    buy_price -= self.grid_step()
+        # Both prices are crypto per token. Keep the grid limit when it is
+        # lower, but never request fewer tokens than the live ask would buy.
+        buy_price = min(self.grid_price(self.index + 1), stock_price / crypto_price)
         volume = crypto_volume / buy_price
         timestamp = datetime.now()
         customer_id = trade(self.ticker, "BUY", volume, crypto_volume, self.logger, self.stock)
